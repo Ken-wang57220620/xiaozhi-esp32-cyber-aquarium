@@ -1,3 +1,6 @@
+> **本仓库是 [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) 的 fork**，在上述官方 v2.2.6 基础上加了一个语音可控的**赛博鱼缸**屏幕动画（喊一声开合、喂鱼、增减鱼种）。
+> 改动清单、编译方式、可调参数见 **[README-FORK.md](README-FORK.md)**，移植到其它板子的代码见 [docs/cyber-aquarium-integration.md](docs/cyber-aquarium-integration.md)。
+
 # An MCP-based Chatbot
 
 (English | [中文](README_zh.md) | [日本語](README_ja.md))
