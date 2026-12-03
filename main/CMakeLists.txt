@@ -15,6 +15,7 @@ set(SOURCES "audio/audio_codec.cc"
             "led/gpio_led.cc"
             "display/display.cc"
             "display/lcd_display.cc"
+            "display/aquarium.cc"
             "display/oled_display.cc"
             "display/lvgl_display/lvgl_display.cc"
             "display/emote_display.cc"
@@ -513,7 +514,12 @@ elseif(CONFIG_BOARD_TYPE_BREAD_COMPACT_WIFI_LCD)
     set(BOARD_TYPE "bread-compact-wifi-lcd")
     set(BUILTIN_TEXT_FONT font_puhui_basic_16_4)
     set(BUILTIN_ICON_FONT font_awesome_16_4)
-    set(DEFAULT_EMOJI_COLLECTION twemoji_32)
+    # Grok 眼睛表情集（仓库内 main/assets/emoji/grok-eyes）
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/emoji/grok-eyes")
+        set(DEFAULT_EMOJI_COLLECTION grok-eyes)
+    else()
+        set(DEFAULT_EMOJI_COLLECTION twemoji_32)
+    endif()
 elseif(CONFIG_BOARD_TYPE_TUDOUZI)
     set(BOARD_TYPE "tudouzi")
     set(BUILTIN_TEXT_FONT font_puhui_basic_14_1)
@@ -1081,6 +1087,11 @@ function(build_default_assets_bin)
     # Add default emoji collection if defined
     if(DEFAULT_EMOJI_COLLECTION)
         list(APPEND BUILD_ARGS "--emoji_collection" "${DEFAULT_EMOJI_COLLECTION}")
+        # 仓库内自带表情集：改动 GIF 时触发重新打包
+        file(GLOB REPO_EMOJI_FILES CONFIGURE_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/emoji/${DEFAULT_EMOJI_COLLECTION}/*"
+        )
+        list(APPEND DEFAULT_ASSETS_DEPENDENCIES ${REPO_EMOJI_FILES})
     endif()
 
     # Add default assets extra files if defined
@@ -1098,6 +1109,7 @@ function(build_default_assets_bin)
         DEPENDS
             ${SDKCONFIG}
             ${PROJECT_DIR}/scripts/build_default_assets.py
+            ${DEFAULT_ASSETS_DEPENDENCIES}
         COMMENT "Building default assets.bin based on configuration"
         VERBATIM
     )
