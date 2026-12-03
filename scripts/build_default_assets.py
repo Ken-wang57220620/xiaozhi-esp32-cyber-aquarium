@@ -225,6 +225,19 @@ def process_emoji_collection(emoji_collection_dir, assets_dir):
     # Check if this is otto-gif collection
     is_otto_gif = 'otto-emoji-gif-component' in emoji_collection_dir or emoji_collection_dir.endswith('otto-gif')
     
+    # 可选：表情目录内 aliases.json，把别名表情映射到已存在的 GIF
+    # 格式：{"happy": "neutral.gif", "confused": "thinking.gif"}
+    aliases = {}
+    aliases_path = os.path.join(emoji_collection_dir, 'aliases.json')
+    if os.path.isfile(aliases_path):
+        try:
+            with open(aliases_path, 'r', encoding='utf-8') as f:
+                aliases = json.load(f)
+            print(f"Loaded emoji aliases from {aliases_path}: {len(aliases)} entries")
+        except Exception as e:
+            print(f"Warning: failed to parse {aliases_path}: {e}")
+            aliases = {}
+    
     # Otto GIF emoji aliases mapping
     otto_gif_aliases = {
         "staticstate": ["neutral", "relaxed", "sleepy", "idle"],
@@ -259,6 +272,18 @@ def process_emoji_collection(emoji_collection_dir, assets_dir):
                                 "name": alias,
                                 "file": file
                             })
+    
+    # 追加 aliases.json 里的别名条目（目标文件必须在已收集的列表中）
+    if aliases:
+        known_files = {item["file"] for item in emoji_list}
+        for alias_name, target_file in aliases.items():
+            if target_file in known_files:
+                emoji_list.append({
+                    "name": alias_name,
+                    "file": target_file
+                })
+            else:
+                print(f"Warning: alias '{alias_name}' points to missing file '{target_file}', skipped")
     
     return emoji_list
 
@@ -718,6 +743,13 @@ def get_emoji_collection_path(default_emoji_collection, xiaozhi_fonts_path, proj
     """
     if not default_emoji_collection:
         return None
+
+    # 仓库内自带表情集：<project_root>/main/assets/emoji/<name>
+    if project_root:
+        repo_emoji_path = os.path.join(project_root, 'main', 'assets', 'emoji', default_emoji_collection)
+        if os.path.isdir(repo_emoji_path):
+            return repo_emoji_path
+
     
     # Special handling for otto-gif collection
     if default_emoji_collection == 'otto-gif':

@@ -35,6 +35,10 @@ protected:
     esp_timer_handle_t preview_timer_ = nullptr;
     std::unique_ptr<LvglImage> preview_image_cached_ = nullptr;
     bool hide_subtitle_ = false;  // Control whether to hide chat messages/subtitles
+    bool eyes_only_ = false;      // 极简模式：全黑屏，只留表情
+    bool emoji_animating_ = false; // 表情 GIF 是否在播放（仅说话时播放）
+    // 应用极简样式（调用者需已持有 DisplayLockGuard）
+    void ApplyEyesOnlyStyle();
 
     void InitializeLcdThemes();
     virtual bool Lock(int timeout_ms = 0) override;
@@ -47,7 +51,9 @@ protected:
 public:
     ~LcdDisplay();
     virtual void SetEmotion(const char* emotion) override;
-    virtual void SetChatMessage(const char* role, const char* content) override;
+    virtual void SetEmotionAnimating(bool animating) override;
+    // 极简模式：全黑背景、隐藏状态栏/字幕/图标，只显示表情
+    void SetEyesOnly(bool enable);    virtual void SetChatMessage(const char* role, const char* content) override;
     virtual void ClearChatMessages() override;
     virtual void SetPreviewImage(std::unique_ptr<LvglImage> image) override;
     virtual void SetupUI() override;

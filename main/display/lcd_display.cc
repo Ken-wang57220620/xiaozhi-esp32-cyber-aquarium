@@ -992,6 +992,61 @@ void LcdDisplay::SetupUI() {
     lv_obj_set_style_text_color(low_battery_label_, lv_color_white(), 0);
     lv_obj_center(low_battery_label_);
     lv_obj_add_flag(low_battery_popup_, LV_OBJ_FLAG_HIDDEN);
+
+    if (eyes_only_) {
+        ApplyEyesOnlyStyle();
+    }
+}
+
+void LcdDisplay::ApplyEyesOnlyStyle() {
+    /* 极简模式：纯黑底 + 白眼表情，顶部保留白色 WiFi 与电量图标。
+       注意：SetTheme() 会在开机后重新刷一遍主题样式，必须在这里重新覆盖。 */
+    lv_obj_t* screen = lv_screen_active();
+    if (screen != nullptr) {
+        lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+        lv_obj_set_style_text_color(screen, lv_color_white(), 0);
+    }
+    if (container_ != nullptr) {
+        lv_obj_set_style_bg_color(container_, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(container_, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_image_src(container_, nullptr, 0);
+    }
+    if (status_bar_ != nullptr) {
+        lv_obj_add_flag(status_bar_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (bottom_bar_ != nullptr) {
+        lv_obj_add_flag(bottom_bar_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (emoji_label_ != nullptr) {
+        lv_obj_add_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (low_battery_popup_ != nullptr) {
+        lv_obj_add_flag(low_battery_popup_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (top_bar_ != nullptr) {
+        lv_obj_set_style_bg_opa(top_bar_, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(top_bar_, 0, 0);
+        lv_obj_add_flag(top_bar_, LV_OBJ_FLAG_HIDDEN);
+    }
+    /* 顶部图标直接从 top_bar_ 挪到 screen 上，避免 top_bar 的白底/布局把图标挤掉或盖住 */
+    if (screen != nullptr) {
+        if (network_label_ != nullptr) {
+            lv_obj_set_parent(network_label_, screen);
+            lv_obj_align(network_label_, LV_ALIGN_TOP_LEFT, 12, 6);
+            lv_obj_move_foreground(network_label_);
+            lv_obj_set_style_text_color(network_label_, lv_color_white(), 0);
+        }
+        if (battery_label_ != nullptr) {
+            lv_obj_set_parent(battery_label_, screen);
+            lv_obj_align(battery_label_, LV_ALIGN_TOP_RIGHT, -12, 6);
+            lv_obj_move_foreground(battery_label_);
+            lv_obj_set_style_text_color(battery_label_, lv_color_white(), 0);
+        }
+    }
+    if (mute_label_ != nullptr) {
+        lv_obj_add_flag(mute_label_, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 void LcdDisplay::SetPreviewImage(std::unique_ptr<LvglImage> image) {
@@ -1031,6 +1086,9 @@ void LcdDisplay::SetPreviewImage(std::unique_ptr<LvglImage> image) {
 }
 
 void LcdDisplay::SetChatMessage(const char* role, const char* content) {
+    if (eyes_only_) {
+        return;  // 极简模式不显示字幕
+    }
     if (!setup_ui_called_) {
         ESP_LOGW(TAG, "SetChatMessage('%s', '%s') called before SetupUI() - message will be lost!", role, content);
     }
@@ -1084,6 +1142,10 @@ void LcdDisplay::SetEmotion(const char* emotion) {
 
     auto emoji_collection = static_cast<LvglTheme*>(current_theme_)->emoji_collection();
     auto image = emoji_collection != nullptr ? emoji_collection->GetEmojiImage(emotion) : nullptr;
+    if (image == nullptr && eyes_only_ && emoji_collection != nullptr) {
+        // 极简模式：找不到的表情一律回落到 neutral 眼睛，避免露出图标
+        image = emoji_collection->GetEmojiImage("neutral");
+    }
     if (image == nullptr) {
         const char* utf8 = font_awesome_get_utf8(emotion);
         if (utf8 != nullptr && emoji_label_ != nullptr) {
@@ -1119,6 +1181,10 @@ void LcdDisplay::SetEmotion(const char* emotion) {
             // Set initial frame and start animation
             lv_image_set_src(emoji_image_, gif_controller_->image_dsc());
             gif_controller_->Start();
+            if (!emoji_animating_) {
+                // 不在说话状态：停在第一帧
+                gif_controller_->Pause();
+            }
             
             // Show GIF, hide others
             lv_obj_add_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);
@@ -1287,6 +1353,11 @@ void LcdDisplay::SetTheme(Theme* theme) {
     // Update low battery popup
     lv_obj_set_style_bg_color(low_battery_popup_, lvgl_theme->low_battery_color(), 0);
 
+    // 主题刷新会重设白底/黑字，极简模式必须在此之后重新覆盖，否则顶部会残留白条
+    if (eyes_only_) {
+        ApplyEyesOnlyStyle();
+    }
+
     // No errors occurred. Save theme to settings
     Display::SetTheme(lvgl_theme);
 }
@@ -1308,3 +1379,31 @@ void LcdDisplay::SetHideSubtitle(bool hide) {
         }
     }
 }
+
+void LcdDisplay::SetEyesOnly(bool enable) {
+    DisplayLockGuard lock(this);
+    eyes_only_ = enable;
+    if (!setup_ui_called_) {
+        // SetupUI 时会按 eyes_only_ 应用一次
+        return;
+    }
+    if (enable) {
+        ApplyEyesOnlyStyle();
+    }
+}
+
+void LcdDisplay::SetEmotionAnimating(bool animating) {
+    DisplayLockGuard lock(this);
+    if (emoji_animating_ == animating) {
+        return;
+    }
+    emoji_animating_ = animating;
+    if (gif_controller_) {
+        if (animating) {
+            gif_controller_->Resume();
+        } else {
+            gif_controller_->Pause();
+        }
+    }
+}
+
